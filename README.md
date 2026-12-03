@@ -25,12 +25,27 @@ Der Modus wird so ermittelt:
 2. sonst aus den Binärsensoren *Batterie stützt Netz* / *Landstrom vorhanden*,
 3. sonst aus den Messwerten. AC-Eingangsspannung > 100 V bedeutet Landstrom. Kommt eine Batterie-Entladung dazu, gilt „Netz + Batterie“.
 
-Unter der Grafik stehen vier farbige Gruppen:
+Unter der Grafik liegen die **Details** in vier farbigen Gruppen. Sie sind
+zum Platzsparen standardmäßig zugeklappt und öffnen sich mit einem Klick auf
+„Details“. Der zuletzt gewählte Zustand wird pro Browser gespeichert. Der
+Hinweis „Batterie unterstützt den Landstrom“ bleibt auch zugeklappt sichtbar.
 
 - **Violett – Landstrom:** Leistung, Spannung, Strom, Frequenz, max. Landstrom und Auslastung des Limits
 - **Orange – AC-Verbraucher:** Leistung, Spannung, Strom, Frequenz
 - **Blau – Batterie:** SoC, Strom (lädt / entlädt / stützt Netz), Leistung, Spannung, im Lademodus zusätzlich der max. Ladestrom
 - **Grün – Kombi:** Betriebszustand, Auslastung, Temperatur 1/2. Ab der Warnschwelle wird die Gruppe orange, ab der kritischen Schwelle rot.
+
+## Kombi schalten
+
+Mit `switch` erscheint rechts in der Kopfzeile ein Ein/Aus-Schalter. Er
+bedient eine beliebige `switch`-, `input_boolean`- oder `light`-Entität, zum
+Beispiel ein Relais am Fernbedienungsanschluss der Kombi oder eine schaltbare
+Steckdose. Beim Ausschalten fragt die Karte nach („Kombi ausschalten?“). Das
+lässt sich mit `confirm_off: false` abschalten.
+
+> Die ESPHome-Firmware [ha-esphome-wcscombi](https://github.com/abcklaus/ha-esphome-wcscombi)
+> hört den CAN-Bus nur mit und kann die Kombi **nicht** schalten. Für den
+> Schalter ist eine eigene Schalt-Entität nötig.
 
 ## Installation über HACS
 
@@ -85,6 +100,8 @@ max_charge_current: sensor.wcs_kombi_can_max_ladestrom_a
 | `state` | entity | – | Betriebszustand als Text (z. B. „Laden“, „Netz + Batterie“) |
 | `shore_power` | entity | – | Binärsensor „Landstrom vorhanden“ |
 | `battery_assist` | entity | – | Binärsensor „Batterie stützt Netz“ |
+| `switch` | entity | – | Schalter für die Kombi (`switch`, `input_boolean`, `light`) |
+| `confirm_off` | boolean | `true` | Ausschalten erst bestätigen |
 | `battery_soc` | entity | – | Ladezustand in % (**nicht von der Kombi**, z. B. vom Batterie-Shunt) |
 | `battery_voltage` | entity | – | Batteriespannung (V) |
 | `battery_current` | entity | – | Batteriestrom (A), + Laden / − Entladen |
@@ -107,6 +124,7 @@ max_charge_current: sensor.wcs_kombi_can_max_ladestrom_a
 | `max_power` | number | `2000` | Leistung, bei der die Fluss-Animation am schnellsten läuft |
 | `max_current` | number | `100` | Batteriestrom, bei dem die Fluss-Animation am schnellsten läuft |
 | `show_diagram` | boolean | `true` | Grafik anzeigen |
+| `details_expanded` | boolean | `false` | Details anfangs aufgeklappt (bis der Nutzer selbst auf- oder zuklappt) |
 
 Nicht konfigurierte Werte werden ausgeblendet. Nicht verfügbare Sensoren
 erscheinen als „—“. Ein Klick auf einen Wert oder ein Element der Grafik

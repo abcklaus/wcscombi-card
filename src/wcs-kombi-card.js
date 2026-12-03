@@ -15,6 +15,8 @@ const DEFAULTS = {
   soc_low: 20,
   max_power: 2000,
   max_current: 100,
+  confirm_off: true,
+  details_expanded: false,
 };
 
 // Fallback-Nachkommastellen, falls die Entität keine display_precision hat
@@ -82,6 +84,13 @@ const LABELS = {
     mode_inverter: "Wechselrichter",
     mode_charger: "Ladegerät",
     mode_assist: "Netz + Batterie",
+    details: "Details",
+    on: "Ein",
+    off: "Aus",
+    confirm_off_q: "Kombi ausschalten?",
+    cancel: "Abbrechen",
+    turn_off: "Ausschalten",
+    switch_label: "Kombi ein/aus",
   },
   en: {
     shore: "Shore power",
@@ -126,6 +135,13 @@ const LABELS = {
     mode_inverter: "Inverter",
     mode_charger: "Charger",
     mode_assist: "Grid + battery",
+    details: "Details",
+    on: "On",
+    off: "Off",
+    confirm_off_q: "Turn off the combi?",
+    cancel: "Cancel",
+    turn_off: "Turn off",
+    switch_label: "Combi on/off",
   },
 };
 
@@ -133,6 +149,8 @@ const LABELS = {
 const VENTS = [102, 108, 114, 120, 126, 132, 138]
   .map((y) => `M140 ${y} H196 M204 ${y} H260`)
   .join(" ");
+
+const CHEVRON = '<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.58 12 13.17l4.59-4.59L18 10l-6 6-6-6z"/></svg>';
 
 const DIAGRAM = `
   <svg class="diagram" viewBox="0 0 400 266" role="img" aria-hidden="true">
@@ -301,7 +319,8 @@ class WcsKombiCard extends HTMLElement {
   }
 
   getCardSize() {
-    return this._config?.show_diagram === false ? 5 : 9;
+    const diagram = this._config?.show_diagram === false ? 0 : 4;
+    return diagram + (this._expanded ? 5 : 1) + 1;
   }
 
   getGridOptions() {
@@ -411,12 +430,27 @@ class WcsKombiCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLES}</style>
       <ha-card>
-        ${c.name ? `<div class="header">${escapeHtml(c.name)}</div>` : ""}
+        ${c.name || c.switch ? `
+          <div class="header">
+            <div class="title">${escapeHtml(c.name || "")}</div>
+            ${c.switch ? `
+              <div class="power">
+                <span class="power-state" tabindex="0" role="button"></span>
+                <button class="toggle" role="switch" aria-checked="false" aria-label="${escapeHtml(this._t("switch_label"))}"><span class="knob"></span></button>
+              </div>
+              <div class="confirm" role="alertdialog">
+                <span class="confirm-q">${this._t("confirm_off_q")}</span>
+                <button class="btn cancel">${this._t("cancel")}</button>
+                <button class="btn danger ok">${this._t("turn_off")}</button>
+              </div>` : ""}
+          </div>` : ""}
         ${c.show_diagram !== false ? diagram : ""}
         <div class="assist-banner">
           <ha-icon icon="mdi:battery-arrow-up"></ha-icon>
           <div><div class="assist-title">${this._t("assist_text")}</div><div class="assist-sum"></div></div>
         </div>
+        <button class="details-toggle" aria-expanded="false">${CHEVRON}<span>${this._t("details")}</span></button>
+        <div class="details"><div class="details-inner">
         <div class="groups">
           <section class="group shore">
             <div class="group-head"><ha-icon icon="mdi:power-plug"></ha-icon>${this._t("shore")}</div>
@@ -445,7 +479,35 @@ class WcsKombiCard extends HTMLElement {
             <div class="pair">${val("temp1")}${val("temp2")}</div>
           </section>
         </div>
+        </div></div>
       </ha-card>`;
+
+    // Details auf-/zuklappen (Zustand pro Browser gemerkt)
+    if (this._expanded === undefined) this._expanded = this._loadExpanded();
+    this._applyExpanded();
+    this.shadowRoot.querySelector(".details-toggle").addEventListener("click", () => {
+      this._expanded = !this._expanded;
+      this._applyExpanded();
+      try {
+        localStorage.setItem(this._storageKey(), this._expanded ? "1" : "0");
+      } catch (e) { /* z. B. privater Modus */ }
+    });
+
+    // Schalter
+    const toggle = this.shadowRoot.querySelector(".toggle");
+    if (toggle) {
+      toggle.addEventListener("click", () => this._onToggle());
+      const stateEl = this.shadowRoot.querySelector(".power-state");
+      stateEl.addEventListener("click", () => this._moreInfo(c.switch));
+      stateEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") this._moreInfo(c.switch);
+      });
+      this.shadowRoot.querySelector(".confirm .cancel").addEventListener("click", () => this._showConfirm(false));
+      this.shadowRoot.querySelector(".confirm .ok").addEventListener("click", () => {
+        this._showConfirm(false);
+        this._callSwitch(false);
+      });
+    }
 
     this.shadowRoot.querySelectorAll(".val, [data-click]").forEach((el) => {
       const open = () => this._moreInfo(el.dataset.entity);
@@ -454,6 +516,84 @@ class WcsKombiCard extends HTMLElement {
         if (e.key === "Enter" || e.key === " ") open();
       });
     });
+  }
+
+  // ---------------------------------------------------------------- details
+
+  _storageKey() {
+    return `wcs-kombi-card:${this._config.switch || this._config.state || this._config.name || "default"}:expanded`;
+  }
+
+  _loadExpanded() {
+    try {
+      const v = localStorage.getItem(this._storageKey());
+      if (v === "1" || v === "0") return v === "1";
+    } catch (e) { /* ignorieren */ }
+    return this._config.details_expanded === true;
+  }
+
+  _applyExpanded() {
+    const card = this.shadowRoot.querySelector("ha-card");
+    if (!card) return;
+    card.classList.toggle("expanded", !!this._expanded);
+    this.shadowRoot.querySelector(".details-toggle").setAttribute("aria-expanded", String(!!this._expanded));
+    const details = this.shadowRoot.querySelector(".details");
+    if (this._expanded) details.removeAttribute("inert");
+    else details.setAttribute("inert", "");
+  }
+
+  // ---------------------------------------------------------------- schalter
+
+  _switchState() {
+    const s = this._config.switch && this._hass?.states?.[this._config.switch];
+    if (!s || s.state === "unavailable" || s.state === "unknown") return null;
+    return s.state === "on";
+  }
+
+  _onToggle() {
+    const on = this._switchState();
+    if (on === null) return;
+    if (on && this._config.confirm_off !== false) {
+      this._showConfirm(true);
+      return;
+    }
+    this._callSwitch(!on);
+  }
+
+  _showConfirm(show) {
+    const header = this.shadowRoot.querySelector(".header");
+    if (!header) return;
+    header.classList.toggle("confirming", show);
+    clearTimeout(this._confirmTimer);
+    if (show) {
+      this._confirmTimer = setTimeout(() => this._showConfirm(false), 8000);
+      this.shadowRoot.querySelector(".confirm .cancel").focus();
+    }
+  }
+
+  _callSwitch(on) {
+    const id = this._config.switch;
+    if (!id || !this._hass) return;
+    const domain = id.split(".")[0];
+    const toggle = this.shadowRoot.querySelector(".toggle");
+    toggle?.classList.add("pending");
+    clearTimeout(this._pendingTimer);
+    this._pendingTimer = setTimeout(() => toggle?.classList.remove("pending"), 5000);
+    this._hass.callService(domain, on ? "turn_on" : "turn_off", { entity_id: id });
+  }
+
+  _updateSwitch() {
+    const toggle = this.shadowRoot.querySelector(".toggle");
+    if (!toggle) return;
+    const on = this._switchState();
+    if (on !== this._lastSwitch) toggle.classList.remove("pending");
+    this._lastSwitch = on;
+    toggle.setAttribute("aria-checked", String(!!on));
+    toggle.classList.toggle("on", !!on);
+    toggle.disabled = on === null;
+    this.shadowRoot.querySelector(".power-state").textContent =
+      on === null ? this._t("unavailable") : on ? this._t("on") : this._t("off");
+    if (!on) this._showConfirm(false);
   }
 
   /**
@@ -486,6 +626,7 @@ class WcsKombiCard extends HTMLElement {
     const card = root.querySelector("ha-card");
     if (!card) return;
     const c = this._config;
+    this._updateSwitch();
     const r = (k) => this._read(k);
     const num = (d) => (d && !d.missing ? d.value : null);
 
@@ -708,6 +849,8 @@ const EDITOR_SCHEMA = [
     { name: "state", selector: ent("sensor") },
     { name: "shore_power", selector: ent("binary_sensor") },
     { name: "battery_assist", selector: ent("binary_sensor") },
+    { name: "switch", selector: { entity: { domain: ["switch", "input_boolean", "light"] } } },
+    { name: "confirm_off", selector: { boolean: {} } },
   ], true),
   section("sec_battery", "Batterie", "mdi:battery", [
     { name: "battery_soc", selector: ent("sensor") },
@@ -747,6 +890,7 @@ const EDITOR_SCHEMA = [
       ],
     },
     { name: "show_diagram", selector: { boolean: {} } },
+    { name: "details_expanded", selector: { boolean: {} } },
   ]),
 ];
 
@@ -778,6 +922,9 @@ const EDITOR_LABELS = {
   max_power: "Max. Leistung (Animation)",
   max_current: "Max. Batteriestrom (Animation)",
   show_diagram: "Grafik anzeigen",
+  switch: "Schalter Kombi (Relais/Steckdose, optional)",
+  confirm_off: "Ausschalten bestätigen",
+  details_expanded: "Details anfangs aufgeklappt",
 };
 
 class WcsKombiCardEditor extends HTMLElement {
@@ -830,8 +977,52 @@ const STYLES = `
   }
   ha-card { display: block; overflow: hidden; padding-bottom: 16px; container-type: inline-size; }
   .header {
-    padding: 16px 16px 0; font-size: 1.25em; font-weight: 500;
-    color: var(--primary-text-color);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+    padding: 16px 16px 0; color: var(--primary-text-color);
+  }
+  .title { flex: 1; min-width: 0; font-size: 1.25em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .power { display: flex; align-items: center; gap: 8px; }
+  .power-state { font-size: 0.85em; color: var(--secondary-text-color); cursor: pointer; }
+  .toggle {
+    position: relative; width: 40px; height: 22px; flex: none; padding: 0; cursor: pointer;
+    border: none; border-radius: 11px; background: var(--wcs-muted); transition: background .2s;
+  }
+  .toggle .knob {
+    position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .2s;
+  }
+  .toggle.on { background: var(--switch-checked-track-color, var(--switch-checked-color, var(--wcs-device))); }
+  .toggle.on .knob { transform: translateX(18px); }
+  .toggle.pending { opacity: .6; }
+  .toggle.pending .knob { animation: pulse 1s ease-in-out infinite; }
+  .toggle:disabled { opacity: .4; cursor: default; }
+  .toggle:focus-visible, .btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .confirm { display: none; flex-basis: 100%; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  .confirm-q { font-size: 0.9em; font-weight: 600; margin-right: auto; }
+  .header.confirming .confirm { display: flex; }
+  .btn {
+    font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer;
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--wcs-muted);
+    background: transparent; color: var(--primary-text-color);
+  }
+  .btn.danger { background: var(--wcs-crit); border-color: var(--wcs-crit); color: #fff; }
+
+  /* ---- Details aufklappbar ---- */
+  .details-toggle {
+    display: flex; align-items: center; gap: 4px; margin: 10px 16px 0; padding: 4px 6px 4px 2px;
+    font: inherit; font-size: 0.9em; font-weight: 500; cursor: pointer;
+    border: none; border-radius: 6px; background: transparent; color: var(--secondary-text-color);
+  }
+  .details-toggle:hover { color: var(--primary-text-color); }
+  .details-toggle:focus-visible { outline: 2px solid var(--primary-color); }
+  .chevron { width: 20px; height: 20px; fill: currentColor; transform: rotate(-90deg); transition: transform .25s; }
+  ha-card.expanded .chevron { transform: none; }
+  .details { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+  ha-card.expanded .details { grid-template-rows: 1fr; }
+  .details-inner { overflow: hidden; min-height: 0; }
+  @media (prefers-reduced-motion: reduce) {
+    .details, .chevron, .toggle, .toggle .knob { transition: none; }
   }
 
   /* ---- Grafik ---- */

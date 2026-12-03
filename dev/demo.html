@@ -83,19 +83,31 @@
       [`sensor.${P}temperatur_2`]: S(s.t2, "°C"),
       [`sensor.${P}max_ladestrom`]: S(80, "%"),
       [`sensor.${P}max_ladestrom_a`]: S(64, "A"),
+      ["switch.wcs_kombi_relais"]: S(relay),
     };
-    return { states, entities: {}, language: "de", locale: { language: "de" } };
+    return { states, entities: {}, language: "de", locale: { language: "de" }, callService };
   }
 
   const params = new URLSearchParams(location.search);
+  let relay = "on";
+  let current = params.get("mode") || "assist";
+  // Fake-Dienstaufruf: Relais schalten, Kombi geht aus bzw. startet als Wechselrichter
+  function callService(domain, service, data) {
+    console.log("callService", domain, service, data);
+    relay = service === "turn_on" ? "on" : "off";
+    setTimeout(() => show(relay === "on" ? "inverter" : "off"), 600);
+  }
+  if (params.has("shot")) { try { localStorage.clear(); } catch (e) {} }
   const card = document.createElement("wcs-kombi-card");
   document.getElementById("wrap").appendChild(card);
 
   // Konfiguration wie aus dem grafischen Editor (automatische Zuordnung)
   const Card = customElements.get("wcs-kombi-card");
-  card.setConfig(Card.getStubConfig(hassFor(SCENARIOS.assist)));
+  const config = { ...Card.getStubConfig(hassFor(SCENARIOS.assist)), switch: "switch.wcs_kombi_relais" };
+  if (params.has("expanded")) config.details_expanded = true;
+  card.setConfig(config);
 
-  function show(mode) { card.hass = hassFor(SCENARIOS[mode]); }
+  function show(mode) { current = mode; if (mode === "off") relay = "off"; else if (relay === "off") relay = "on"; card.hass = hassFor(SCENARIOS[mode]); }
   document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => show(b.dataset.mode));
   document.getElementById("theme").onclick = () => document.body.classList.toggle("dark") | document.body.classList.toggle("light");
   document.getElementById("narrow").onclick = () => {
@@ -106,7 +118,8 @@
   if (params.get("theme") === "light") { document.body.className = "light"; }
   if (params.get("width")) document.getElementById("wrap").style.maxWidth = params.get("width") + "px";
   if (params.has("shot")) document.body.classList.add("shot");
-  show(params.get("mode") || "assist");
+  show(current);
+  if (params.has("confirm")) card.shadowRoot.querySelector(".toggle").click();
 </script>
 </body>
 </html>
