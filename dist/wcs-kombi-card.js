@@ -5,7 +5,7 @@
  * Datenquelle: https://github.com/abcklaus/ha-esphome-wcscombi
  */
 
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.1";
 
 const DEFAULTS = {
   name: "WCS Kombi",
@@ -173,8 +173,8 @@ const DIAGRAM = `
     <text class="flow-label limit-label" x="97" y="124">{limit}</text>
     <text class="flow-label load-label l1" x="303" y="88"></text>
     <text class="flow-label load-label l2" x="303" y="110"></text>
-    <text class="flow-label battery-label l1" x="210" y="170"></text>
-    <text class="flow-label battery-label l2" x="210" y="182"></text>
+    <text class="flow-label battery-label l1 left" x="192" y="177"></text>
+    <text class="flow-label battery-label l2 right" x="208" y="177"></text>
 
     <!-- Landstrom -->
     <g class="shore-box" data-click="shore">
@@ -770,14 +770,14 @@ class WcsKombiCard extends HTMLElement {
     const fmtW = (x) => `${this._format(Math.abs(x), 0)} W`;
     const fmtA = (x) => `${this._format(Math.abs(x), 1)} A`;
     // Kabelbeschriftung: Leistung und/oder Strom (flow_values)
-    const setFlow = (name, active, watts, amps) => {
+    // waagerecht: erster Wert über, zweiter unter der Leitung
+    // senkrecht:  Leistung links, Strom rechts der Leitung
+    const setFlow = (name, active, watts, amps, vertical = false) => {
       const show = c.flow_values || "both";
-      let lines = [];
-      if (active) {
-        if (show !== "current" && watts !== null) lines.push(fmtW(watts));
-        if (show !== "power" && amps !== null) lines.push(fmtA(amps));
-        if (!lines.length && watts !== null) lines.push(fmtW(watts)); // nur Strom gewählt, aber keiner vorhanden
-      }
+      let w = active && show !== "current" && watts !== null ? fmtW(watts) : "";
+      const a = active && show !== "power" && amps !== null ? fmtA(amps) : "";
+      if (active && !w && !a && watts !== null) w = fmtW(watts); // nur Strom gewählt, aber keiner vorhanden
+      const lines = vertical ? [w, a] : [w, a].filter(Boolean);
       svg.querySelector(`.${name}-label.l1`).textContent = lines[0] || "";
       svg.querySelector(`.${name}-label.l2`).textContent = lines[1] || "";
     };
@@ -802,7 +802,7 @@ class WcsKombiCard extends HTMLElement {
     batWire.classList.toggle("reverse", discharging);
     batWire.classList.toggle("assist", mode === "assist");
     batWire.style.setProperty("--speed", speed(Math.abs(batFlow || 0) / (Number(c.max_current) || 100)));
-    setFlow("battery", charging || discharging, vBatP, batFlow);
+    setFlow("battery", charging || discharging, vBatP, batFlow, true);
 
     svg.querySelector(".led-grid").classList.toggle("on", shore);
     svg.querySelector(".led-inv").classList.toggle("on", mode === "inverter" || mode === "assist");
@@ -1111,7 +1111,9 @@ const STYLES = `
   .flow-label { font-size: 10px; font-weight: 600; text-anchor: middle; }
   .shore-label { fill: var(--wcs-grid); }
   .load-label { fill: var(--wcs-load); }
-  .battery-label { fill: var(--wcs-battery); text-anchor: start; }
+  .battery-label { fill: var(--wcs-battery); }
+  .flow-label.left { text-anchor: end; }
+  .flow-label.right { text-anchor: start; }
   .diagram[data-mode="assist"] .battery-label { fill: var(--wcs-assist); }
   .flow-label.l2 { font-size: 9px; font-weight: 500; opacity: .85; }
   .limit-label { fill: var(--wcs-assist); font-size: 9px; font-weight: 700; opacity: 0; }
