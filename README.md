@@ -125,6 +125,7 @@ max_charge_current: sensor.wcs_kombi_can_max_ladestrom_a
 | `max_current` | number | `100` | Batteriestrom, bei dem die Fluss-Animation am schnellsten läuft |
 | `show_diagram` | boolean | `true` | Grafik anzeigen |
 | `details_expanded` | boolean | `false` | Details anfangs aufgeklappt (bis der Nutzer selbst auf- oder zuklappt) |
+| `flow_values` | string | `both` | Beschriftung der Kabel in der Grafik: `both` (Leistung und Strom), `power` (nur W), `current` (nur A) |
 
 Nicht konfigurierte Werte werden ausgeblendet. Nicht verfügbare Sensoren
 erscheinen als „—“. Ein Klick auf einen Wert oder ein Element der Grafik

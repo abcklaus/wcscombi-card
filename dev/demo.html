@@ -105,6 +105,7 @@
   const Card = customElements.get("wcs-kombi-card");
   const config = { ...Card.getStubConfig(hassFor(SCENARIOS.assist)), switch: "switch.wcs_kombi_relais" };
   if (params.has("expanded")) config.details_expanded = true;
+  if (params.get("flow")) config.flow_values = params.get("flow");
   card.setConfig(config);
 
   function show(mode) { current = mode; if (mode === "off") relay = "off"; else if (relay === "off") relay = "on"; card.hass = hassFor(SCENARIOS[mode]); }
