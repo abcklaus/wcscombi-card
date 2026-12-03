@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>WCS Kombi Card – Demo</title>
+<style>
+  body { font-family: Roboto, system-ui, sans-serif; margin: 0; padding: 16px; transition: background .2s; }
+  body.dark {
+    background: #111; color: #e1e1e1;
+    --card-background-color: #1c1c1c; --primary-text-color: #e1e1e1;
+    --secondary-text-color: #9b9b9b; --divider-color: rgba(225,225,225,.15);
+  }
+  body.light {
+    background: #f0f0f0; color: #212121;
+    --card-background-color: #fff; --primary-text-color: #212121;
+    --secondary-text-color: #727272; --divider-color: rgba(0,0,0,.12);
+  }
+  ha-card { display: block; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  ha-icon { display: none; }
+  .controls { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .controls button { padding: 6px 10px; }
+  #wrap { max-width: 480px; }
+  body.shot .controls { display: none; }
+</style>
+</head>
+<body class="dark">
+<div class="controls">
+  <button data-mode="inverter">Wechselrichter</button>
+  <button data-mode="charger">Ladegerät</button>
+  <button data-mode="assist">Netz + Batterie</button>
+  <button data-mode="off">Aus</button>
+  <button id="theme">Hell/Dunkel</button>
+  <button id="narrow">Schmal/Breit</button>
+</div>
+<div id="wrap"></div>
+
+<script src="../src/wcs-kombi-card.js"></script>
+<script>
+  const P = "wcs_kombi_can_";
+  const S = (state, unit) => ({ state: String(state), attributes: unit ? { unit_of_measurement: unit } : {} });
+
+  const SCENARIOS = {
+    inverter: {
+      betriebszustand: "Wechselrichter", landstrom: "off", stutzt: "off",
+      soc: 78, batU: 12.84, batI: -68.4, batP: -878,
+      inU: "unknown", inI: 0, inP: 0, outU: 230.1, outP: 820, f: 50.0, load: 41, t1: 38.5, t2: 41.2,
+    },
+    charger: {
+      betriebszustand: "Laden", landstrom: "on", stutzt: "off",
+      soc: 64, batU: 13.92, batI: 42.6, batP: 593,
+      inU: 229.4, inI: 4.6, inP: 1050, outU: 229.4, outP: 380, f: 50.0, load: 19, t1: 44.0, t2: 49.5,
+    },
+    assist: {
+      betriebszustand: "Netz + Batterie", landstrom: "on", stutzt: "on",
+      soc: 85, batU: 12.9, batI: -62.0, batP: -800,
+      inU: 230.1, inI: 10.0, inP: 2300, outU: 229.8, outP: 3100, f: 50.0, load: 78, t1: 58.0, t2: 66.3,
+    },
+    off: {
+      betriebszustand: "Aus", landstrom: "off", stutzt: "off",
+      soc: 92, batU: "unknown", batI: 0, batP: 0,
+      inU: "unknown", inI: 0, inP: 0, outU: "unknown", outP: 0, f: "unknown", load: 0, t1: "unknown", t2: "unknown",
+    },
+  };
+
+  function hassFor(s) {
+    const states = {
+      [`sensor.${P}betriebszustand`]: S(s.betriebszustand),
+      [`binary_sensor.${P}landstrom_vorhanden`]: S(s.landstrom),
+      [`binary_sensor.${P}batterie_stutzt_netz`]: S(s.stutzt),
+      ["sensor.batterie_soc"]: S(s.soc, "%"),
+      [`sensor.${P}batteriespannung`]: S(s.batU, "V"),
+      [`sensor.${P}batteriestrom`]: S(s.batI, "A"),
+      [`sensor.${P}batterieleistung`]: S(s.batP, "W"),
+      [`sensor.${P}ac_eingangsspannung`]: S(s.inU, "V"),
+      [`sensor.${P}ac_eingangsstrom`]: S(s.inI, "A"),
+      [`sensor.${P}ac_eingangsleistung`]: S(s.inP, "W"),
+      [`sensor.${P}max_landstrom`]: S(10, "A"),
+      [`sensor.${P}ac_ausgangsspannung`]: S(s.outU, "V"),
+      [`sensor.${P}ac_ausgangsleistung`]: S(s.outP, "W"),
+      [`sensor.${P}ac_frequenz`]: S(s.f, "Hz"),
+      [`sensor.${P}auslastung`]: S(s.load, "%"),
+      [`sensor.${P}temperatur_1`]: S(s.t1, "°C"),
+      [`sensor.${P}temperatur_2`]: S(s.t2, "°C"),
+      [`sensor.${P}max_ladestrom`]: S(80, "%"),
+      [`sensor.${P}max_ladestrom_a`]: S(64, "A"),
+    };
+    return { states, entities: {}, language: "de", locale: { language: "de" } };
+  }
+
+  const params = new URLSearchParams(location.search);
+  const card = document.createElement("wcs-kombi-card");
+  document.getElementById("wrap").appendChild(card);
+
+  // Konfiguration wie aus dem grafischen Editor (automatische Zuordnung)
+  const Card = customElements.get("wcs-kombi-card");
+  card.setConfig(Card.getStubConfig(hassFor(SCENARIOS.assist)));
+
+  function show(mode) { card.hass = hassFor(SCENARIOS[mode]); }
+  document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => show(b.dataset.mode));
+  document.getElementById("theme").onclick = () => document.body.classList.toggle("dark") | document.body.classList.toggle("light");
+  document.getElementById("narrow").onclick = () => {
+    const w = document.getElementById("wrap");
+    w.style.maxWidth = w.style.maxWidth === "340px" ? "480px" : "340px";
+  };
+
+  if (params.get("theme") === "light") { document.body.className = "light"; }
+  if (params.get("width")) document.getElementById("wrap").style.maxWidth = params.get("width") + "px";
+  if (params.has("shot")) document.body.classList.add("shot");
+  show(params.get("mode") || "assist");
+</script>
+</body>
+</html>

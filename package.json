@@ -1,0 +1,10 @@
+{
+  "name": "wcs-kombi-card",
+  "version": "1.0.0",
+  "description": "Home Assistant Lovelace-Karte für die WCS Kombi (Wechselrichter/Ladegerät)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "license": "MIT"
+}
